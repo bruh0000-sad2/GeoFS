@@ -185,8 +185,6 @@ FlightplanPage.prototype.handleActiveButtons = function() {
     const status = flightHandler.getStatus();
     const plane = geofs.aircraft.instance;
 
-    // Only classify the aircraft as airborne when GeoFS explicitly
-    // reports that it is no longer in contact with the ground or water.
     const isAirborne = !!plane &&
         plane.groundContact === false &&
         plane.waterContact === false;
@@ -195,16 +193,21 @@ FlightplanPage.prototype.handleActiveButtons = function() {
         ? Number(plane.groundSpeed) || 0
         : 0;
 
-    // Check the aircraft's own parkingBrake property first.
-    // Fall back to the GeoFS animation value if needed.
-    const rawParkingBrake = plane && plane.parkingBrake !== undefined
-        ? plane.parkingBrake
-        : geofs.animation?.values?.parkingBrake;
+    // Read both GeoFS parking-brake values.
+    const planeBrake = plane
+        ? Number(plane.parkingBrake)
+        : NaN;
 
-    const parkingBrakeValue = Number(rawParkingBrake);
+    const animationBrake =
+        geofs.animation &&
+        geofs.animation.values
+            ? Number(geofs.animation.values.parkingBrake)
+            : NaN;
+
+    // Either source can confirm that the parking brake is engaged.
     const parkingBrakeSet =
-        Number.isFinite(parkingBrakeValue) &&
-        parkingBrakeValue >= 0.5;
+        (Number.isFinite(planeBrake) && planeBrake >= 0.5) ||
+        (Number.isFinite(animationBrake) && animationBrake >= 0.5);
 
     if (status == STATUS.PLANING) {
         if (!flightHandler.hasOrigin()) {
