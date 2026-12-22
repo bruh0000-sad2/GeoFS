@@ -186,6 +186,8 @@ MainWindow.prototype.handleMainMenu = function(e) {
 };
 
 MainWindow.prototype.update = function() {
+    console.log('[RandomJobs] MainWindow update called');
+    
     if (!this.populated)
         return;
 
