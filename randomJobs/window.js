@@ -10,6 +10,10 @@ function MainWindow(mod) {
     mod.window = this;
 
     this.last = {icao:'',time:0};
+
+    // Prevent false AIRBORNE during initial loading.
+    this.aircraftLoadTime = Date.now();
+    this.airborneSince = 0;
 }
 
 MainWindow.prototype.init = function() {
@@ -184,12 +188,33 @@ MainWindow.prototype.updateHeader = function() {
     const dom = this.headerDom;
     const plane = geofs.aircraft.instance;
 
-    // Only report airborne when GeoFS explicitly reports no ground contact.
-    const isAirborne =
-        plane.groundContact === false &&
-        plane.waterContact !== true;
+    if (!plane)
+        return;
 
-    if (isAirborne) {
+    const onGround =
+        plane.groundContact === true ||
+        plane.waterContact === true;
+
+    // Require the aircraft to remain airborne for 2 seconds.
+    const currentlyAirborne =
+        plane.groundContact === false &&
+        plane.waterContact === false;
+
+    if (currentlyAirborne) {
+        if (!this.airborneSince)
+            this.airborneSince = Date.now();
+    } else {
+        this.airborneSince = 0;
+    }
+
+    const loadingGracePeriod = Date.now() - this.aircraftLoadTime < 10000;
+    const confirmedAirborne =
+        !onGround &&
+        !loadingGracePeriod &&
+        this.airborneSince &&
+        Date.now() - this.airborneSince >= 2000;
+
+    if (confirmedAirborne) {
         dom.title.innerHTML = 'AIRBORNE';
         dom.locinfo.innerHTML = 'ALT SPEED HDG ETE';
         dom.coords.innerHTML = '';
