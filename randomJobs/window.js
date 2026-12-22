@@ -210,30 +210,34 @@ MainWindow.prototype.updateHeader = function() {
 
     const groundSpeed = Number(plane.groundSpeed) || 0;
 
-    // Treat the aircraft as grounded when GeoFS confirms ground/water contact.
     const onGround =
         plane.groundContact === true ||
         plane.waterContact === true;
 
-    // Only consider airborne when ground contact is absent AND
-    // the aircraft is actually moving.
+    // Aircraft must be clearly airborne and moving.
     const currentlyAirborne =
-        !onGround &&
         plane.groundContact === false &&
         plane.waterContact === false &&
         groundSpeed > 1;
 
-    if (currentlyAirborne) {
+    // Wait until the aircraft has finished loading.
+    const loadingTime = Date.now() - this.aircraftLoadTime;
+
+    if (loadingTime < 10000) {
+        this.airborneSince = 0;
+    } else if (currentlyAirborne && !onGround) {
         if (!this.airborneSince)
             this.airborneSince = Date.now();
     } else {
         this.airborneSince = 0;
     }
 
+    // Require 3 seconds of continuous airborne detection.
     const confirmedAirborne =
+        loadingTime >= 10000 &&
         currentlyAirborne &&
         this.airborneSince &&
-        Date.now() - this.airborneSince >= 2000;
+        Date.now() - this.airborneSince >= 3000;
 
     if (confirmedAirborne) {
         if (dom.title.innerHTML !== 'AIRBORNE') {
