@@ -193,6 +193,9 @@ MainWindow.prototype.update = function() {
 
     if (this._activeMenu == 'flight') {
         this.flightPage.refreshDisplays();
+
+        console.log('[RandomJobs] Updating flight buttons');
+
         this.flightPage.handleActiveButtons();
     }
 };
