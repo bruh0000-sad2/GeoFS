@@ -1,5 +1,6 @@
 
 'use strict';
+console.log('[RandomJobs] window.js loaded');
 
 /**
  * @param {RandomJobsMod} mod
