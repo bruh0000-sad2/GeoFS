@@ -162,17 +162,21 @@ FlightplanPage.prototype.handleActiveButtons = function() {
     const status = flightHandler.getStatus();
     const plane = geofs.aircraft.instance;
 
-    // Ground detection: undefined is not treated as airborne.
+    // Ground detection.
     const isAirborne =
         plane.groundContact === false &&
         plane.waterContact !== true;
 
-    // GeoFS animation value is the reliable parking-brake fallback.
-    const animationBrake = Number(geofs.animation?.values?.parkingBrake);
+    // Parking brake detection.
+    // GeoFS animation value is the confirmed reliable signal.
+    const animationBrake = Number(
+        geofs.animation?.values?.parkingBrake
+    );
 
     const parkingBrakeSet =
-        plane.brakesOn === true ||
-        (Number.isFinite(animationBrake) && animationBrake >= 0.5);
+        Number.isFinite(animationBrake)
+            ? animationBrake >= 0.5
+            : plane.brakesOn === true;
 
     if (status == STATUS.PLANING) {
         if (!flightHandler.hasOrigin()) {
@@ -310,78 +314,4 @@ FlightplanPage.prototype.updateDestinationInfo = function(icao) {
                 if (json.fltCat) metar += ' ('+json.fltCat+')';
 
                 const weather = Object.keys(json).map(k => k+':'+json[k]).join('\n');
-                locinfo += createTag('a',{title:weather},metar).outerHTML;
-
-                this.destInfoDom.innerHTML = aName.replace(' International ', ' Intl. ').replace(/ Airport$/, '');
-                this.destInfoDom.innerHTML += createTag('small',{},locinfo).outerHTML;
-            }
-        });
-    }
-
-    this.destInfoDom.innerHTML = aName.replace(' International ', ' Intl. ').replace(/ Airport$/, '');
-    this.destInfoDom.innerHTML += createTag('small',{},locinfo).outerHTML;
-};
-
-const _displayKeys = ['depttimeActual','arrvtimeActual', 'speedAvg', 'traveled', 'delay', 'duration'];
-
-FlightplanPage.prototype.refreshDisplays = function() {
-    const flight = this.jobMngr.flight.getCurrent();
-    const dDom = this.displaysDom;
-
-    if (!flight || flight.status == STATUS.PLANING) {
-        _displayKeys.forEach(k => {
-            dDom[k].value = '';
-        });
-        dDom.arrvtimeActualLabel.nodeValue = 'Actual Arr';
-        dDom.delayLabel.nodeValue = 'On Time';
-        dDom.durationLabel.nodeValue = 'Duration';
-        return;
-    }
-
-    if (flight.finished)
-        this.flightStatusDom.innerHTML = flight.finished.toLocaleUpperCase();
-    else if (flight.status != STATUS.ARRIVAL)
-        this.flightStatusDom.innerHTML = flight.status.replace(STATUS.AIRBORNE,'in flight').toLocaleUpperCase();
-
-    if (!flight.times)
-        return;
-
-    dDom.traveled.value = Math.round(convert.kmToNm(flight.traveled/1000)) || '';
-
-    if (flight.delay) {
-        const delay = Math.abs(flight.delay);
-        dDom.delay.value = [zeroPad(Math.floor(delay/3600)), zeroPad(Math.round(delay/60)%60)].join(':');
-        dDom.delayLabel.nodeValue = flight.delay < 0 ? 'Early' : (flight.delay > 900 ? 'Delay' : 'On Time');
-    }
-
-    const duration = (flight.airborneTime||0) + (flight.groundTime||0);
-    dDom.duration.value = [zeroPad(Math.floor(duration/3600)), zeroPad(Math.floor(duration/60)%60)].join(':');
-    dDom.durationLabel.nodeValue = flight.times.end || !flight.times.takeoff ? 'Duration' : 'Duration (air)';
-
-    const avgSpeed = flight.traveled > 1e3 && (flight.airborneTime||0)>60 ? flight.traveled / flight.airborneTime : 0;
-    dDom.speedAvg.value = Math.round(convert.mpsToKts(avgSpeed)) || '';
-
-    if (flight.times.start) {
-        const startTime = new Date(flight.times.start*1000);
-        dDom.depttimeActual.value = humanTime(startTime);
-    }
-
-    if (flight.times.end) {
-        const endTime = new Date(flight.times.end*1000);
-        dDom.arrvtimeActual.value = humanTime(endTime);
-        dDom.arrvtimeActualLabel.nodeValue = 'Actual Arr';
-
-    } else if (flight.status == STATUS.AIRBORNE && this.jobMngr.flight.getAvgAirspeed()) {
-        const estTime = Math.max(0,Math.round((flight.dist-flight.traveled)/this.jobMngr.flight.getAvgAirspeed()));
-        const taxiTime = flight.times.takeoff && flight.times.start ? flight.times.takeoff - flight.times.start : 0;
-        const estDate = new Date((now() + estTime + taxiTime)*1000);
-
-        if (estDate) {
-            dDom.arrvtimeActual.value = (new Date()).getDay()!=estDate.getDay() ? '+' : '' ;
-            dDom.arrvtimeActual.value += [zeroPad(estDate.getHours()),zeroPad(estDate.getMinutes())].join(':');
-        } else
-            dDom.arrvtimeActual.value = '';
-
-        dDom.arrvtimeActualLabel.nodeValue = 'Estimated Arr';
-    }
-};
+                locinfo += createTag
