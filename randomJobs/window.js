@@ -11,7 +11,6 @@ function MainWindow(mod) {
 
     this.last = {icao:'',time:0};
 
-    // Prevent false AIRBORNE during initial loading.
     this.aircraftLoadTime = Date.now();
     this.airborneSince = 0;
 }
@@ -26,6 +25,7 @@ MainWindow.prototype.init = function() {
     $.get(`${githubRepo}/randomJobs/airlines.css?${now()}`, data => {
         document.head.appendChild(createTag('style',{type:'text/css'}, data.replace('{githubRepo}',githubRepo)));
     });
+
     const uiRightDom = $('.geofs-ui-right')[0];
     this.ctrlPadDom = appendNewChild(uiRightDom, 'div', {class:'jobs-pad'}, 1);
 
@@ -52,6 +52,7 @@ MainWindow.prototype.populate = function(tpl) {
         coords: this.jobsWindowDom.querySelector('.coords'),
         metar: this.jobsWindowDom.querySelector('.metar'),
     };
+
     this.footerDom = this.jobsWindowDom.querySelector('.jobs-footer');
     this.footerDom.innerHTML = 'Random Jobs v' + this.mod.version;
     this.footerDom.onclick = (e) => this.handleMainMenu(e);
@@ -80,12 +81,15 @@ MainWindow.prototype.populate = function(tpl) {
     this.jobsWindowDom.onkeypress = function (e) {
         e.stopImmediatePropagation();
     };
+
     this.populated = true;
 };
 
 let scale = 1;
+
 MainWindow.prototype.makeScalable = function(header) {
     const win = this.jobsWindowDom;
+
     header.onwheel = (e) => {
         scale = Math.min(1, Math.max(0.5, scale + (e.deltaY < 0 ? 0.1 : -0.1)));
         win.style.scale = scale;
@@ -94,6 +98,7 @@ MainWindow.prototype.makeScalable = function(header) {
 
 MainWindow.prototype.makeDraggable = function(header) {
     const offset = [0,0], win = this.jobsWindowDom;
+
     header.onmousedown = (e) => {
         e.preventDefault();
         offset[0] = e.clientX - win.offsetLeft;
@@ -101,12 +106,14 @@ MainWindow.prototype.makeDraggable = function(header) {
         header.addEventListener('mouseup', onMouseUp);
         document.addEventListener('mousemove', onMouseMove);
     };
+
     function onMouseMove(e) {
         e.preventDefault();
         win.style.left = (e.clientX - offset[0]) + 'px';
         win.style.top = (e.clientY - offset[1]) + 'px';
         win.style.transition = 'none';
     }
+
     function onMouseUp() {
         win.style.transition = '';
         header.removeEventListener('mouseup', onMouseUp);
@@ -116,8 +123,10 @@ MainWindow.prototype.makeDraggable = function(header) {
 
 MainWindow.prototype.windyPopup = function() {
     const icao = this.mod.airport.icao;
+
     if (icao) {
         const coords = this.mod.aHandler.getAirportCoords(icao);
+
         if (coords)
             window.open('https://embed.windy.com/embed.html?type=map&location=coordinates&zoom=7&lat='+coords[0]+'&lon='+coords[1],'_blank','popup=1',false);
     }
@@ -127,6 +136,7 @@ let _windowFirstTime = true;
 
 MainWindow.prototype.toggleWindow = function(e) {
     if (e.target != this.padLabelDom) return;
+
     if (this.padLabelDom.classList.contains('blue-pad')) {
         this.padLabelDom.classList.remove('blue-pad');
         this.ctrlPadDom.classList.remove('open');
@@ -135,6 +145,7 @@ MainWindow.prototype.toggleWindow = function(e) {
     } else {
         this.padLabelDom.classList.add('blue-pad');
         this.ctrlPadDom.classList.add('open');
+
         if (this.jobsWindowDom.dataset.left)
             this.jobsWindowDom.style.left = this.jobsWindowDom.dataset.left;
         else
@@ -149,20 +160,25 @@ MainWindow.prototype.toggleWindow = function(e) {
 
 MainWindow.prototype.handleMainMenu = function(e) {
     if (!(e.target instanceof HTMLElement)) return;
+
     const buttonDom = e.target;
     const menuId = buttonDom.dataset.id;
+
     this.contentDom.querySelectorAll(':scope > div').forEach(div => {
         const active = div.classList.contains('page-'+menuId);
         div.style.display = active ? '' : 'none';
     });
+
     this.mainMenuDom.querySelectorAll('ul > li').forEach(li => {
         if (li.dataset.id == menuId)
             li.classList.add('active');
         else
             li.classList.remove('active');
     });
+
     this._activeMenu = menuId;
-    switch (menuId){
+
+    switch (menuId) {
         case 'jobs': this.jobsPage.reloadList(); break;
         case 'flight': this.flightPage.updateForm(); break;
         case 'career': this.careerPage.reloadList(); break;
@@ -174,6 +190,7 @@ MainWindow.prototype.update = function() {
         return;
 
     this.updateHeader();
+
     if (this._activeMenu == 'flight') {
         this.flightPage.refreshDisplays();
         this.flightPage.handleActiveButtons();
@@ -191,14 +208,20 @@ MainWindow.prototype.updateHeader = function() {
     if (!plane)
         return;
 
+    const groundSpeed = Number(plane.groundSpeed) || 0;
+
+    // Treat the aircraft as grounded when GeoFS confirms ground/water contact.
     const onGround =
         plane.groundContact === true ||
         plane.waterContact === true;
 
-    // Require the aircraft to remain airborne for 2 seconds.
+    // Only consider airborne when ground contact is absent AND
+    // the aircraft is actually moving.
     const currentlyAirborne =
+        !onGround &&
         plane.groundContact === false &&
-        plane.waterContact === false;
+        plane.waterContact === false &&
+        groundSpeed > 1;
 
     if (currentlyAirborne) {
         if (!this.airborneSince)
@@ -207,52 +230,74 @@ MainWindow.prototype.updateHeader = function() {
         this.airborneSince = 0;
     }
 
-    const loadingGracePeriod = Date.now() - this.aircraftLoadTime < 10000;
     const confirmedAirborne =
-        !onGround &&
-        !loadingGracePeriod &&
+        currentlyAirborne &&
         this.airborneSince &&
         Date.now() - this.airborneSince >= 2000;
 
     if (confirmedAirborne) {
-        dom.title.innerHTML = 'AIRBORNE';
-        dom.locinfo.innerHTML = 'ALT SPEED HDG ETE';
-        dom.coords.innerHTML = '';
-        dom.metar.innerHTML = '';
+        if (dom.title.innerHTML !== 'AIRBORNE') {
+            dom.title.innerHTML = 'AIRBORNE';
+            dom.locinfo.innerHTML = 'ALT SPEED HDG ETE';
+            dom.coords.innerHTML = '';
+            dom.metar.innerHTML = '';
+        }
+
         this.last.icao = '';
         return;
     }
 
     const icao = this.mod.airport.icao;
+
     if (icao === this.last.icao)
         return;
 
     if (icao) {
         const info = this.mod.aHandler.getAirportInfo(icao);
+
+        if (!info)
+            return;
+
         let airportName = this.mod.aHandler.getAirportName(icao) || info.name;
+
         dom.title.innerHTML = airportName.replace(' International ', ' Intl. ').replace(/ Airport$/, '');
+
         let locinfo = icao;
+
         if (info.iata) locinfo+= ' ('+info.iata+')';
         if (info.city) locinfo+= ', '+info.city;
         if (info.state) locinfo+= ', '+info.state;
+
         if (info.country) {
             locinfo = createTag('a',{class:'flag '+info.country.toLowerCase(),title:info.country}).outerHTML + locinfo;
         }
 
         dom.locinfo.innerHTML = locinfo;
+
         const aCoords = this.mod.aHandler.getAirportCoords(icao);
-        dom.coords.innerHTML = 'Coords ' + aCoords.map(c=>c.toFixed(4)).join(', ');
+
+        if (aCoords) {
+            dom.coords.innerHTML = 'Coords ' + aCoords.map(c=>c.toFixed(4)).join(', ');
+        } else {
+            dom.coords.innerHTML = '';
+        }
+
         dom.coords.innerHTML += ', Elevation ' + info.elevation + ' ft';
         dom.metar.innerHTML = 'METAR: receiving ...';
+
         this.mod.aHandler.fetchAirportWeather(icao, json => {
             if (json && json.METAR) {
                 dom.metar.innerHTML = 'METAR:';
+
                 const weather = Object.keys(json).map(k => k+':'+json[k]).join('\n');
+
                 dom.metar.appendChild(createTag('a',{title:weather}, json.METAR));
+
                 if (json.altimHg) dom.coords.innerHTML += ', inHg:'+json.altimHg;
                 if (json.fltCat) dom.coords.innerHTML += ' ('+json.fltCat+')';
-            } else
+            } else {
                 dom.metar.innerHTML = 'METAR: INOP';
+            }
         });
     } else {
         dom.title.innerHTML = '... no airport nearby ...';
